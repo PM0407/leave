@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import dotenv from "dotenv";
 import cors from "cors";
 import multer from "multer";
-import pdfParse from "pdf-parse";
+import pdfParse from "pdf-parse/lib/pdf-parse.js"; // Explicitly import
+
 import authRoutes from "./routes/authRoutes.js"; 
 import dashboardRoutes from "./routes/dashboard.js"; 
 import PdfModel from "./models/pdf.js";
