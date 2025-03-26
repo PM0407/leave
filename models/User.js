@@ -12,7 +12,7 @@ const userSchema = new mongoose.Schema({
     casualleave: { type: Number, default: 0 },
     medicalleave: { type: Number, default: 0 },
     Workfromhome: { type: Number, default: 0 },
-
+totalleaves: { type: Number, default: 0 },
     salary: { type: Number, default: 0 },
 
 });
