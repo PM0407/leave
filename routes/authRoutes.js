@@ -47,7 +47,7 @@
             }
     
             const hashedPassword = await bcrypt.hash(password, 10);
-    
+    const tx=sickleave+casualleave+medicalleave+Workfromhome;
             // Create the new user (either TL or Employee)
             const newUser = new User({
                 name,
@@ -56,7 +56,7 @@
                 role,
                 isTeamLeader: isTeamLeader || false,
                 teamMembers: isTeamLeader ? teamMembers || [] : [],
-                totalLeaves:0 || 12,
+                totalLeaves:tx,
                 sickleave: sickleave || 0,
                 casualleave: casualleave || 0,
                 medicalleave: medicalleave || 0,
