@@ -20,55 +20,52 @@ const adminAuth = (req, res, next) => {
 };
 router.post("/apply-leave", authMiddleware, async (req, res) => {
   try {
-    const { startDate, endDate, reason, type } = req.body;
-    const userEmail = req.user.email;
+    const { startDate, endDate, reason, type } = req.body
+    const userEmail = req.user.email
 
     // Find the employee applying for leave
-    const user = await User.findOne({ email: userEmail });
+    const user = await User.findOne({ email: userEmail })
 
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: "User not found" })
     }
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const leaveDays = (end - start) / (1000 * 60 * 60 * 24) + 1;
+    const start = new Date(startDate)
+    const end = new Date(endDate)
+    const leaveDays = (end - start) / (1000 * 60 * 60 * 24) + 1
 
     // Check leave balance
     if (type === "casualleave" && user.casualleave < leaveDays) {
-      return res.status(400).json({ message: "Not enough Casual Leave balance" });
+      return res.status(400).json({ message: "Not enough Casual Leave balance" })
     } else if (type === "sickleave" && user.sickleave < leaveDays) {
-      return res.status(400).json({ message: "Not enough Sick Leave balance" });
+      return res.status(400).json({ message: "Not enough Sick Leave balance" })
     } else if (type === "medicalleave" && user.medicalleave < leaveDays) {
-      return res.status(400).json({ message: "Not enough Medical Leave balance" });
+      return res.status(400).json({ message: "Not enough Medical Leave balance" })
     } else if (type === "workfromhome" && user.Workfromhome < leaveDays) {
-      return res.status(400).json({ message: "Not enough Work From Home balance" });
+      return res.status(400).json({ message: "Not enough Work From Home balance" })
     }
-    let assignedApprover = "Admin"; 
 
-if (type === "workfromhome") {
-  if (user.teamLeader) { // Check if a team leader is assigned
-    const teamLeader = await User.findById(user.teamLeader);
-    if (teamLeader) {
-      assignedApprover = teamLeader.email;
-    } else {
-      assignedApprover = "Admin"; // Fallback if team leader is not found
+    // Determine if team leader approval is needed and who the initial approver should be
+    let assignedApprover = "Admin"
+    let approvalStage = "final" // Default for most leave types
+    let needsTeamLeaderApproval = false
+    let teamLeaderId = null
+
+    // Check if user has a team leader assigned
+    if (user.teamLeader && type=="workfromhome") {
+      const teamLeader = await User.findById(user.teamLeader)
+      if (teamLeader) {
+        // For all leave types, first send to team leader
+        assignedApprover = teamLeader.email
+        approvalStage = "teamLeader"
+        needsTeamLeaderApproval = true
+        teamLeaderId = user.teamLeader
+      }
     }
-  }
-}
 
-    if (type === "casualleave") {
-      user.casualleave -= leaveDays;
-    } else if (type === "sickleave") {
-      user.sickleave -= leaveDays;
-    } else if (type === "medicalleave") {
-      user.medicalleave -= leaveDays;
-    } else if (type === "workfromhome") {
-      user.Workfromhome -= leaveDays;
-    }
-    user.totalLeaves -= leaveDays;
+    // Only deduct leave balance after final approval
+    // We'll do this in the update-leave route when admin approves
 
-    await user.save();
     const leaveRequest = new LeaveModel({
       userId: req.user.name,
       email: userEmail,
@@ -77,14 +74,19 @@ if (type === "workfromhome") {
       reason,
       type,
       status: "Pending",
-      assignedApprover, 
-    });
+      assignedApprover,
+      approvalStage,
+      needsTeamLeaderApproval,
+      teamLeaderId,
+    })
 
-    await leaveRequest.save();
-        await sendEmail(
-            "lsmrithi1425@gmail.com",
-            "New Leave Request Submitted",
-            `<!--
+    await leaveRequest.save()
+
+    // Send email to the appropriate approver (team leader first)
+    await sendEmail(
+      assignedApprover,
+      "New Leave Request Submitted",
+      `<!--
 * This email was built using Tabular.
 * For more information, visit https://tabular.email
 -->
@@ -236,7 +238,6 @@ text-decoration: none
 <table class="t2" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t1"><div style="font-size:0px;"><img class="t0" style="display:block;border:0;height:auto;width:100%;Margin:0;max-width:100%;" width="60" height="60" alt="" src="https://05510f34-93a6-40f4-a245-9f48e3a51f15.b-cdn.net/e/ebe989b3-deb1-44ba-aa14-cd8861e9c071/64462015-c451-4d85-81fd-511dceebba72.png"/></div></td></tr></table>
 </td></tr></table>
 </td></tr></table></td></tr></table>
-</td></tr></table>
 </td></tr><tr><td align="center">
 <table class="t36" role="presentation" cellpadding="0" cellspacing="0" style="Margin-left:auto;Margin-right:auto;"><tr>
 <!--[if mso]>
@@ -253,7 +254,7 @@ text-decoration: none
 <!--[if !mso]>-->
 <td class="t13" style="width:600px;">
 <!--<![endif]-->
-<table class="t12" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t11"><p class="t10" style="margin:0;Margin:0;font-family:Albert Sans,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:24px;font-weight:400;font-style:normal;font-size:24px;text-decoration:none;text-transform:none;direction:ltr;color:#111111;text-align:left;mso-line-height-rule:exactly;">Hi Smrithi,</p></td></tr></table>
+<table class="t12" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t11"><p class="t10" style="margin:0;Margin:0;font-family:Albert Sans,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:24px;font-weight:400;font-style:normal;font-size:24px;text-decoration:none;text-transform:none;direction:ltr;color:#111111;text-align:left;mso-line-height-rule:exactly;">Hi Team Leader,</p></td></tr></table>
 </td></tr></table>
 </td></tr><tr><td><div class="t15" style="mso-line-height-rule:exactly;mso-line-height-alt:20px;line-height:20px;font-size:1px;display:block;">&nbsp;&nbsp;</div></td></tr><tr><td align="center">
 <table class="t20" role="presentation" cellpadding="0" cellspacing="0" style="Margin-left:auto;Margin-right:auto;"><tr>
@@ -263,7 +264,7 @@ text-decoration: none
 <!--[if !mso]>-->
 <td class="t19" style="width:600px;">
 <!--<![endif]-->
-<table class="t18" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t17"><p class="t16" style="margin:0;Margin:0;font-family:Albert Sans,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:24px;font-weight:400;font-style:normal;font-size:14px;text-decoration:none;text-transform:none;direction:ltr;color:#111111;text-align:left;mso-line-height-rule:exactly;mso-text-raise:3px;">Employee ${req.user.email} has applied for leave from ${startDate} to ${endDate}.\n\nReason: ${reason}.</p></td></tr></table>
+<table class="t18" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t17"><p class="t16" style="margin:0;Margin:0;font-family:Albert Sans,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:24px;font-weight:400;font-style:normal;font-size:14px;text-decoration:none;text-transform:none;direction:ltr;color:#111111;text-align:left;mso-line-height-rule:exactly;mso-text-raise:3px;">Employee ${req.user.email} has applied for ${type} from ${startDate} to ${endDate}.\n\nReason: ${reason}.\n\nPlease review this request as the team leader. After your approval, it will be sent to the admin for final approval.</p></td></tr></table>
 </td></tr></table>
 </td></tr><tr><td><div class="t22" style="mso-line-height-rule:exactly;mso-line-height-alt:30px;line-height:30px;font-size:1px;display:block;">&nbsp;&nbsp;</div></td></tr><tr><td align="left">
 <table class="t26" role="presentation" cellpadding="0" cellspacing="0" style="Margin-right:auto;"><tr>
@@ -288,51 +289,193 @@ text-decoration: none
 </td></tr></table></td></tr></table>
 </td></tr></table>
 </td></tr></table></td></tr></table></div><div class="gmail-fix" style="display: none; white-space: nowrap; font: 15px courier; line-height: 0;">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;</div></body>
-</html>`
-        );
+</html>`,
+    )
 
-        res.status(201).json({ message: "Leave request submitted" });
+    res.status(201).json({ message: "Leave request submitted" })
+  } catch (error) {
+    console.error("Error in apply-leave:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
 
-    } catch (error) {
-      console.error("Error in apply-leave:", error); 
+// Add a new route for team leader to view their team's leave requests
+router.get("/team-leader-leaves", authMiddleware, async (req, res) => {
+  try {
+    // Verify the user is a team leader
+    const user = await User.findOne({ email: req.user.email })
+
+    if (!user || !user.isTeamLeader) {
+      return res.status(403).json({ message: "Not authorized as team leader" })
     }
-});
-router.get("/all-leaves", authMiddleware, adminAuth, async (req, res) => {
-    try {
-        console.log("Fetching all leave requests...");
-        const leaveRequests = await LeaveModel.find();
-        console.log("Leave Requests Found:", leaveRequests); 
-        res.json(leaveRequests);
-    } catch (error) {
-        console.error("Error fetching leaves:", error);
-        res.status(500).json({ error: "Server error" });
+
+    // Find all leave requests assigned to this team leader
+    const leaveRequests = await LeaveModel.find({
+      teamLeaderId: user._id,
+      approvalStage: "teamLeader",
+      status: "Pending",
+    })
+
+    res.json(leaveRequests)
+  } catch (error) {
+    console.error("Error fetching team leader leaves:", error)
+    res.status(500).json({ error: "Server error" })
+  }
+})
+
+// Modify the all-leaves route to only show team leader approved requests to admin
+router.get("/all-leaves", authMiddleware, async (req, res) => {
+  try {
+    console.log("Fetching leave requests...")
+    const currentUser = await User.findOne({ email: req.user.email })
+
+    if (!currentUser) {
+      return res.status(404).json({ error: "User not found" })
     }
-});
 
+    // If admin, only show leaves that have been approved by team leaders and are ready for admin approval
+    if (currentUser.role === "admin") {
+      const leaveRequests = await LeaveModel.find({
+        $or: [
+          // Show work from home requests only after team leader approval
+          { approvalStage: "final", needsTeamLeaderApproval: true },
+          // Show other leave types that don't need team leader approval
+          { needsTeamLeaderApproval: false },
+        ],
+      })
+      console.log("Admin Leave Requests Found:", leaveRequests)
+      return res.json(leaveRequests)
+    }
 
+    // If team leader, show leaves assigned to them for approval
+    if (currentUser.isTeamLeader) {
+      const leaveRequests = await LeaveModel.find({
+        teamLeaderId: currentUser._id,
+        approvalStage: "teamLeader",
+        status: "Pending",
+      })
+      console.log("Team Leader Leave Requests Found:", leaveRequests)
+      return res.json(leaveRequests)
+    }
+
+    // For regular employees, show only their own leaves
+    const leaveRequests = await LeaveModel.find({ email: currentUser.email })
+    console.log("Employee Leave Requests Found:", leaveRequests)
+    return res.json(leaveRequests)
+  } catch (error) {
+    console.error("Error fetching leaves:", error)
+    res.status(500).json({ error: "Server error" })
+  }
+})
+
+// Update the update-leave route to handle the sequential approval process
 router.put("/update-leave/:id", authMiddleware, async (req, res) => {
-    const { status } = req.body;
-    console.log("Received Data:", req.body); 
-    if (!["Approved", "Rejected"].includes(status)) {
-        return res.status(400).json({ error: "Invalid status" });
+  const { status, comment } = req.body
+  console.log("Received Data:", req.body)
+
+  if (!["Approved", "Rejected"].includes(status)) {
+    return res.status(400).json({ error: "Invalid status" })
+  }
+
+  try {
+    const leave = await LeaveModel.findById(req.params.id)
+    if (!leave) return res.status(404).json({ error: "Leave request not found" })
+
+    
+    // Check if the current user is authorized to update this leave
+    const currentUser = await User.findOne({ email: req.user.email })
+    const isAdmin = currentUser.role === "admin"
+    const isTeamLeader =
+    currentUser.isTeamLeader && 
+    leave.assignedApprover && 
+    leave.assignedApprover === currentUser.email;
+      console.log("currentUser.isTeamLeader:", currentUser.isTeamLeader);
+    console.log("leave.teamLeaderId:", leave.assignedApprover);
+    console.log("currentUser._id:", currentUser._id);
+    console.log("currentUser.email:", currentUser.email);
+    if (!isAdmin && !isTeamLeader) {
+      return res.status(403).json({ error: "Not authorized to update this leave request" })
     }
 
-    try {
-        const leave = await LeaveModel.findById(req.params.id).populate("userId", "email name");
-        
-        if (!leave) return res.status(404).json({ error: "Leave request not found" });
+    // Handle team leader approval
+    if (leave.approvalStage === "teamLeader" && isTeamLeader) {
+      if (status === "Approved") {
+        // Update to send to admin for final approval
+        leave.approvalStage = "final"
+        leave.assignedApprover = "Admin"
 
-
-        if (!leave.userId || !leave.email) {
-            return res.status(500).json({ error: "User email not found" });
-        }
-
-        leave.status = status;
-        await leave.save();
+        // Send email to admin for final approval
         await sendEmail(
-            leave.email,  
-            `Your Leave Request Has Been ${status}`,
-            `<!--
+          "lsmrithi1425@gmail.com", // Replace with admin email
+          "Leave Request - Team Leader Approved",
+          `A leave request from ${leave.userId} (${leave.email}) has been approved by their team leader and requires your final approval.
+          
+          Type: ${leave.type}
+          Date: ${leave.startDate} to ${leave.endDate}
+          Reason: ${leave.reason}
+          
+          Please log in to the admin dashboard to approve or reject this request.`,
+        )
+
+        // Notify employee that team leader approved
+        await sendEmail(
+          leave.email,
+          "Leave Request - Team Leader Approved",
+          `Your leave request from ${leave.startDate} to ${leave.endDate} has been approved by your team leader and has been forwarded to admin for final approval.
+          
+          ${comment ? `Message from team leader: "${comment}"` : ""}
+          
+          You will be notified once the admin reviews your request.`,
+        )
+
+        await leave.save()
+        return res.json({ message: "Leave request approved by team leader and forwarded to admin" })
+      } else {
+        // If rejected by team leader, mark as rejected
+        leave.status = "Rejected"
+
+        // Notify employee of rejection
+        await sendEmail(
+          leave.email,
+          "Leave Request - Rejected",
+          `Your leave request from ${leave.startDate} to ${leave.endDate} has been rejected by your team leader.
+          
+          ${comment ? `Message from team leader: "${comment}"` : ""}
+          
+          Please contact your team leader for more information.`,
+        )
+
+        await leave.save()
+        return res.json({ message: "Leave request rejected by team leader" })
+      }
+    }
+
+    // Handle admin approval (final stage)
+    if (leave.approvalStage === "final" && isAdmin) {
+      leave.status = status
+
+      // If approved by admin, now we need to deduct the leave balance
+      if (status === "Approved") {
+        const user = await User.findOne({ email: leave.email })
+        if (user) {
+          const leaveDays = (new Date(leave.endDate) - new Date(leave.startDate)) / (1000 * 60 * 60 * 24) + 1
+
+          if (leave.type === "casualleave") {
+            user.casualleave -= leaveDays
+          } else if (leave.type === "sickleave") {
+            user.sickleave -= leaveDays
+          } else if (leave.type === "medicalleave") {
+            user.medicalleave -= leaveDays
+          } else if (leave.type === "workfromhome") {
+            user.Workfromhome -= leaveDays
+          }
+          user.totalLeaves -= leaveDays
+          await user.save()
+        }
+      }
+
+      // Create email content with comment if provided
+      let emailContent = `<!--
 * This email was built using Tabular.
 * For more information, visit https://tabular.email
 -->
@@ -483,7 +626,8 @@ text-decoration: none
 <!--<![endif]-->
 <table class="t2" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t1"><a href="#" style="font-size:0px;" target="_blank"><img class="t0" style="display:block;border:0;height:auto;width:100%;Margin:0;max-width:100%;" width="60" height="60" alt="" src="https://05510f34-93a6-40f4-a245-9f48e3a51f15.b-cdn.net/e/ebe989b3-deb1-44ba-aa14-cd8861e9c071/9af2b0d9-7329-4987-8c7e-295a195fcfbd.png"/></a></td></tr></table>
 </td></tr></table>
-</td></tr><tr><td><div class="t5" style="mso-line-height-rule:exactly;mso-line-height-alt:40px;line-height:40px;font-size:1px;display:block;">&nbsp;&nbsp;</div></td></tr><tr><td align="left">
+</td></tr><tr><td><div class="t5" style="mso-line-height-rule:exactly;mso-line-height-alt:40px;line-height:40px;font-size:1px;display:block;">&nbsp;&nbsp;\`\`\`xml
+height-rule:exactly;mso-line-height-alt:40px;line-height:40px;font-size:1px;display:block;">&nbsp;&nbsp;</div></td></tr><tr><td align="left">
 <table class="t10" role="presentation" cellpadding="0" cellspacing="0" style="Margin-right:auto;"><tr>
 <!--[if mso]>
 <td width="318" class="t9" style="width:339px;">
@@ -501,21 +645,32 @@ text-decoration: none
 <!--[if !mso]>-->
 <td class="t15" style="width:308px;">
 <!--<![endif]-->
-<table class="t14" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t13"><p class="t11" style="margin:0;Margin:0;font-family:Inter,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:22px;font-weight:500;font-style:normal;font-size:15px;text-decoration:none;text-transform:none;letter-spacing:-0.6px;direction:ltr;color:#424040;text-align:center;mso-line-height-rule:exactly;mso-text-raise:2px;">Dear ${leave.userId},\n\nYour leave request from ${leave.startDate} to ${leave.endDate} has been ${status.toLowerCase()}.\n\nThank you.</p></td></tr></table>
+<table class="t14" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;"><tr><td class="t13"><p class="t11" style="margin:0;Margin:0;font-family:Inter,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif;line-height:22px;font-weight:500;font-style:normal;font-size:15px;text-decoration:none;text-transform:none;letter-spacing:-0.6px;direction:ltr;color:#424040;text-align:center;mso-line-height-rule:exactly;mso-text-raise:2px;">Dear ${leave.userId},\n\nYour leave request from ${leave.startDate} to ${leave.endDate} has been ${status.toLowerCase()}.`
+
+      // Add comment if provided
+      if (comment && status === "Approved") {
+        emailContent += `\n\nMessage from admin: "${comment}"`
+      }
+
+      emailContent += `\n\nThank you.</p></td></tr></table>
 </td></tr></table>
 </td></tr></table></td></tr></table>
 </td></tr></table>
 </td></tr><tr><td><div class="t22" style="mso-line-height-rule:exactly;mso-line-height-alt:70px;line-height:70px;font-size:1px;display:block;">&nbsp;&nbsp;</div></td></tr></table></td></tr></table></div><div class="gmail-fix" style="display: none; white-space: nowrap; font: 15px courier; line-height: 0;">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;</div></body>
 </html>`
-        );
 
-        res.json({ message: `Leave request ${status.toLowerCase()} successfully.` });
+      await sendEmail(leave.email, `Your Leave Request Has Been ${status}`, emailContent)
 
-    } catch (error) {
-        console.error("Update Leave Error:", error);
-        res.status(500).json({ error: "Server error" });
+      await leave.save()
+      return res.json({ message: `Leave request ${status.toLowerCase()} successfully.` })
     }
-});
+
+    return res.status(403).json({ error: "Not authorized to update this leave request at its current stage" })
+  } catch (error) {
+    console.error("Update Leave Error:", error)
+    res.status(500).json({ error: "Server error" })
+  }
+})
 
 router.get("/leave-history", authMiddleware, async (req, res) => {
     try {

@@ -13,8 +13,9 @@ const LeaveSchema = new mongoose.Schema({
         required: true 
     }, // Added 'type' field
     status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
-    assignedApprover: { type: String, required: true }, // Tracks who will approve the leave
-
+    assignedApprover: { type: String, required: true }, // Tracks who will approve the leave   
+    needsTeamLeaderApproval:{type: String,required:true},
+    approvalStage:{type:String},
 }, { timestamps: true });
 
 const LeaveModel = mongoose.model("Leave", LeaveSchema);
