@@ -7,6 +7,8 @@ const PdfSchema = new mongoose.Schema({
   totalOT: String,
   present: String,
   absent: String,
+  weeklyoff:String,
+  totaldays:String,
   
 },{ timestamps: true });
 

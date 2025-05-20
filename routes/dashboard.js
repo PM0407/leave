@@ -3,6 +3,7 @@ import authMiddleware from "../middleware/auth.js";
 import LeaveModel from "../models/Leave.js"; 
 import PdfModel from "../models/pdf.js";
 import { sendEmail } from "../middleware/emailService.js";
+import OvertimeConversion from "../models/overtime=conversion.js"
 import User from "../models/User.js";
 import ExcelJS from "exceljs";
 const router = express.Router();
@@ -835,8 +836,7 @@ router.get("/overall-stats", authMiddleware, adminAuth, async (req, res) => {
     ]);
 
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-    // Format leaves by type
+e
     const formattedLeavesByType = leavesByType.map((item) => ({
       type:
         item._id === "sickleave" ? "Sick Leave" :
@@ -850,13 +850,13 @@ router.get("/overall-stats", authMiddleware, adminAuth, async (req, res) => {
     const formattedLeavesByMonth = months.map((month, index) => {
       const monthData = leavesByMonth.find((item) => item._id === index + 1);
       return {
-        month, // This keeps the correct month order from Jan to Dec
-        count: monthData ? monthData.count : 0, // Set count to 0 if no data is available for a month
+        month,
+        count: monthData ? monthData.count : 0, 
       };
     });
     
 
-    // Format leaves by employee
+
     const employeeMap = {};
 
     leavesByEmployee.forEach((item) => {
@@ -866,7 +866,7 @@ router.get("/overall-stats", authMiddleware, adminAuth, async (req, res) => {
 
       if (!employeeMap[userId]) {
         employeeMap[userId] = {
-          name: userId, // Replace with actual user lookup if needed
+          name: userId, 
           sickLeave: 0,
           casualLeave: 0,
           medicalLeave: 0,
@@ -899,7 +899,6 @@ router.get("/overall-stats", authMiddleware, adminAuth, async (req, res) => {
   }
 });
 
-// Get leave statistics (admin)
 router.get("/leave-stats", authMiddleware, adminAuth, async (req, res) => {
   try {
       const currentYear = new Date().getFullYear();
@@ -922,7 +921,7 @@ router.get("/leave-stats", authMiddleware, adminAuth, async (req, res) => {
                   daysTaken: {
                       $add: [
                           { $dateDiff: { startDate: "$startDate", endDate: "$endDate", unit: "day" } },
-                          1, // Include the end date
+                          1, 
                       ],
                   },
               },
@@ -940,7 +939,6 @@ router.get("/leave-stats", authMiddleware, adminAuth, async (req, res) => {
 
       const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-      // Initialize result structure
       const result = {
           sickLeave: months.map((month) => ({ month, count: 0 })),
           casualLeave: months.map((month) => ({ month, count: 0 })),
@@ -952,7 +950,7 @@ router.get("/leave-stats", authMiddleware, adminAuth, async (req, res) => {
 
       leavesByMonth.forEach((item) => {
           const monthIndex = item._id.month - 1;
-          const leaveType = item._id.type ? item._id.type.toLowerCase() : ""; // Prevent error
+          const leaveType = item._id.type ? item._id.type.toLowerCase() : ""; 
           if (leaveType === "sickleave") {
             result.sickLeave[monthIndex].count += item.count;
         } else if (leaveType === "casualleave") {
@@ -962,10 +960,10 @@ router.get("/leave-stats", authMiddleware, adminAuth, async (req, res) => {
         } else if (leaveType === "workfromhome") {
             result.workFromHome[monthIndex].count += item.count;
         } else {
-            console.warn(`Unknown leave type found: "${item._id.type}"`); // Debugging
+            console.warn(`Unknown leave type found: "${item._id.type}"`); 
         }
         
-          // Update total leaves
+      
           result.totalLeaves[monthIndex].count += item.count;
       });
 
@@ -981,18 +979,16 @@ router.get("/export-leave-data/:employeeName", authMiddleware, async (req, res) 
   try {
       const { employeeName } = req.params
 console.log(employeeName);
-      // Fetch leave data from the database
+
       const leaveRecords = await LeaveModel.find({ userId:employeeName })
 console.log(leaveRecords);
       if (!leaveRecords.length) {
           return res.status(404).json({ message: "No leave records found for this employee" })
       }
 
-      // Create a new Excel workbook and worksheet
       const workbook = new ExcelJS.Workbook()
       const worksheet = workbook.addWorksheet("Leave History")
 
-      // Define columns
       worksheet.columns = [
           { header: "Employee Name", key: "employeeName", width: 20 },
           { header: "Leave Type", key: "leaveType", width: 15 },
@@ -1001,18 +997,16 @@ console.log(leaveRecords);
           { header: "Status", key: "status", width: 15 },
       ]
 
-      // Add leave data to worksheet
       leaveRecords.forEach((record) => {
           worksheet.addRow({
               employeeName: record.userId,
               leaveType: record.type,
-              startDate: record.startDate.toISOString().split("T")[0], // Format date
+              startDate: record.startDate.toISOString().split("T")[0], 
               endDate: record.endDate.toISOString().split("T")[0],
               status: record.status,
           })
       })
 
-      // Generate Excel file and send it as response
       res.setHeader(
           "Content-Type",
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -1062,7 +1056,6 @@ router.get("/leave-requests", authMiddleware, async (req, res) => {
   }
 });
 
-// PUT (Approve/Reject leave request)
 router.put("/update-leave/:leaveId", authMiddleware, async (req, res) => {
   try {
     const { status } = req.body;
@@ -1087,36 +1080,31 @@ router.post("/employees/update-salary", authMiddleware, async (req, res) => {
   try {
     const { employeeId } = req.body;
 
-    // Check if user is admin
     if (req.user.role !== "admin") {
       return res.status(403).json({ message: "Not authorized to update salary" });
     }
 
-    // Find the employee
     const employee = await User.findById(employeeId);
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
     }
 
-    // Fetch employee's attendance data from PdfModel
     const attendanceData = await PdfModel.findOne({ employee: employee.name });
 
     if (!attendanceData) {
       return res.status(404).json({ message: "Attendance data not found" });
     }
 
-    // Extract attendance details
+   
     const { totalHours, totalOT, absent } = attendanceData;
 
-    // Define salary calculation logic
-    const dailyWage = employee.salary / 30; // Assuming a 30-day month
+    
+    const dailyWage = employee.salary / 30; 
     const deduction = dailyWage * parseInt(absent);
-    const overtimeBonus = parseFloat(totalOT) * (dailyWage / 8); // Assuming 8 hours/day
+    const overtimeBonus = parseFloat(totalOT) * (dailyWage / 8); 
 
-    // Calculate net salary
     const netSalary = employee.salary - deduction + overtimeBonus;
 
-    // Update employee salary
     employee.deductedsalary = netSalary;
     await employee.save();
 
@@ -1131,14 +1119,12 @@ router.get("/employees/:id/leave-history", authMiddleware, async (req, res) => {
   try {
     const { id } = req.params
 
-    // Find the employee
     const employee = await User.findById(id).select("-password")
 
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" })
     }
 
-    // Get leave history from Leave model
     const leaveHistory = await LeaveModel.find({ userId: employee.name }).sort({ createdAt: -1 })
 
     res.json(leaveHistory)
@@ -1152,37 +1138,41 @@ router.get("/employees/:id/attendance", authMiddleware, async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Find the employee
+   
     const employee = await User.findById(id).select("-password");
 
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
     }
 
-    // Get the latest attendance data for the employee
+
     const attendanceData = await PdfModel
       .findOne({ employee: employee.name })
-      .sort({ updatedAt: -1 }); // Fetch the latest record based on update time
+      .sort({ updatedAt: -1 });
 console.log(attendanceData)
     if (!attendanceData) {
-      // Return default attendance data if none found
+ 
       return res.json({
         totalDays: 30,
         presentDays: 30,
         absentDays: 0,
         totalHours: "0",
         totalOT: "0",
+        weeklyoff: "0",
+        totaldays:"0",
         employee: employee.name,
       });
     }
 
-    // Format the attendance data
+
     const formattedData = {
-      totalDays: 30, // Default value
+      totalDays: attendanceData.totalDays,
       presentDays: Number.parseInt(attendanceData.present) || 0,
       absentDays: Number.parseInt(attendanceData.absent) || 0,
       totalHours: attendanceData.totalHours || "0",
       totalOT: attendanceData.totalOT || "0",
+      weeklyoff:attendanceData.weeklyoff || "0",
+      totaldays:attendanceData.totaldays||"0",
       employee: attendanceData.employee,
     };
 
@@ -1193,4 +1183,244 @@ console.log(attendanceData)
   }
 });
 
+router.get("/employees/:id/leave-balance", authMiddleware, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+
+    const employee = await User.findById(id).select("sickleave casualleave medicalleave");
+
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" });
+    }
+
+    res.json({
+      sickleave: employee.sickleave,
+      casualleave: employee.casualleave,
+      medicalleave: employee.medicalleave,
+    });
+  } catch (error) {
+    console.error("Error fetching leave balance:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// Route to convert overtime hours to casual leave
+router.post("/convert-overtime", authMiddleware, async (req, res) => {
+  try {
+    const { employeeId, casualLeaveDays, remainingOTHours } = req.body
+
+    if (!employeeId || casualLeaveDays === undefined) {
+      return res.status(400).json({ message: "Missing required fields" })
+    }
+
+    // Find the employee
+    const employee = await User.findById(employeeId)
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" })
+    }
+
+    // Update casual leave balance
+    employee.casualleave += casualLeaveDays
+
+    // Find the PDF record to update remaining OT hours
+    const pdfRecord = await PdfModel.findOne({ employee: employee.name })
+    if (pdfRecord) {
+      pdfRecord.totalOT = remainingOTHours.toString()
+      await pdfRecord.save()
+    }
+
+    // Save the employee with updated leave balance
+    await employee.save()
+
+    // Create a record of this conversion
+    const conversionRecord = new OvertimeConversion({
+      employeeId: employee._id,
+      employeeName: employee.name,
+      overtimeHours: casualLeaveDays * 60,
+      casualLeaveDays,
+      conversionDate: new Date(),
+    })
+
+    await conversionRecord.save()
+
+    res.json({
+      message: `Successfully converted ${casualLeaveDays} day(s) of casual leave from overtime`,
+      employee,
+    })
+  } catch (error) {
+    console.error("Error converting overtime to casual leave:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
+
+// Route to update employee details
+router.put("/update-employee/:id", authMiddleware, adminAuth, async (req, res) => {
+  try {
+    const { id } = req.params
+    const { name, email, salary, totalLeaves, sickleave, casualleave, medicalleave, Workfromhome } = req.body
+
+    // Find the employee
+    const employee = await User.findById(id)
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" })
+    }
+
+    // Update employee details
+    if (name) employee.name = name
+    if (email) employee.email = email
+    if (salary !== undefined) employee.salary = salary
+    if (totalLeaves !== undefined) employee.totalLeaves = totalLeaves
+    if (sickleave !== undefined) employee.sickleave = sickleave
+    if (casualleave !== undefined) employee.casualleave = casualleave
+    if (medicalleave !== undefined) employee.medicalleave = medicalleave
+    if (Workfromhome !== undefined) employee.Workfromhome = Workfromhome
+
+    await employee.save()
+
+    res.json({
+      message: "Employee updated successfully",
+      employee,
+    })
+  } catch (error) {
+    console.error("Error updating employee:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
+
+// Get overtime conversion history
+router.get("/overtime-conversions", authMiddleware, async (req, res) => {
+  try {
+    const conversions = await OvertimeConversion.find().sort({ conversionDate: -1 })
+    res.json(conversions)
+  } catch (error) {
+    console.error("Error fetching overtime conversions:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
+
+// Get overtime conversion history for a specific employee
+router.get("/overtime-conversions/:employeeId", authMiddleware, async (req, res) => {
+  try {
+    const { employeeId } = req.params
+    const conversions = await OvertimeConversion.find({ employeeId }).sort({ conversionDate: -1 })
+    res.json(conversions)
+  } catch (error) {
+    console.error("Error fetching employee overtime conversions:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
+
+// Calculate working days excluding weekends for a given month and year
+router.get("/working-days/:month/:year", authMiddleware, async (req, res) => {
+  try {
+    const { month, year } = req.params
+
+    const daysInMonth = new Date(Number.parseInt(year), Number.parseInt(month), 0).getDate()
+    let weekendDays = 0
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(Number.parseInt(year), Number.parseInt(month) - 1, day)
+      const dayOfWeek = date.getDay()
+
+      // 0 is Sunday, 6 is Saturday
+      if (dayOfWeek === 0 || dayOfWeek === 6) {
+        weekendDays++
+      }
+    }
+
+    const workingDays = daysInMonth - weekendDays
+
+    res.json({
+      month: Number.parseInt(month),
+      year: Number.parseInt(year),
+      daysInMonth,
+      weekendDays,
+      workingDays,
+    })
+  } catch (error) {
+    console.error("Error calculating working days:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
+
+// Update the employees/update-salary route to handle working days and overtime conversion
+router.post("/employees/update-salary", authMiddleware, async (req, res) => {
+  try {
+    const { employeeId } = req.body
+
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ message: "Not authorized to update salary" })
+    }
+
+    const employee = await User.findById(employeeId)
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" })
+    }
+
+    const attendanceData = await PdfModel.findOne({ employee: employee.name })
+
+    if (!attendanceData) {
+      return res.status(404).json({ message: "Attendance data not found" })
+    }
+
+    // Get current month and year
+    const currentDate = new Date()
+    const currentMonth = currentDate.getMonth() + 1 // JavaScript months are 0-indexed
+    const currentYear = currentDate.getFullYear()
+
+    // Calculate working days excluding weekends
+    const daysInMonth = new Date(currentYear, currentMonth, 0).getDate()
+    let weekendDays = 0
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(currentYear, currentMonth - 1, day)
+      const dayOfWeek = date.getDay()
+
+      // 0 is Sunday, 6 is Saturday
+      if (dayOfWeek === 0 || dayOfWeek === 6) {
+        weekendDays++
+      }
+    }
+
+    const workingDays = daysInMonth - weekendDays
+
+    // Calculate present days (excluding weekends)
+    const presentDays = Number.parseInt(attendanceData.present) || 0
+    const absentDays = workingDays - presentDays
+
+    // Calculate salary components
+    const dailyWage = employee.salary / workingDays
+    const deduction = dailyWage * absentDays
+
+    // Calculate overtime
+    const totalOTHours = Number.parseFloat(attendanceData.totalOT) || 0
+    const overtimeRate = (dailyWage / 8) * 1.5 // Assuming 8-hour workday and 1.5x overtime rate
+    const overtimeBonus = totalOTHours * overtimeRate
+
+    // Calculate net salary
+    const netSalary = employee.salary - deduction + overtimeBonus
+
+    // Update employee's deducted salary
+    employee.deductedsalary = netSalary
+    await employee.save()
+
+    res.json({
+      message: "Salary updated successfully",
+      employee,
+      netSalary,
+      deductions: {
+        originalSalary: employee.salary,
+        workingDays,
+        absentDays,
+        deduction,
+        overtimeHours: totalOTHours,
+        overtimeBonus,
+      },
+    })
+  } catch (error) {
+    console.error("Error updating salary:", error)
+    res.status(500).json({ message: "Server error" })
+  }
+})
 export default router;

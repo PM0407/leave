@@ -31,16 +31,20 @@ app.use("/api/dashboard", dashboardRoutes);
         const totalOTRegex = /Total\s*OT:\s*([\d:]+\s*Hrs\.)/gi;
         const presentRegex = /Present:\s*(\d+)/gi;
         const absentRegex = /Absent:\s*(\d+)/gi;
+        
+    const weeklyOffRegex = /Weekly\s*Off:\s*(\d+)/gi; // ← NEW
+
 
         const employees = [];
-        let empMatch, hoursMatch, otMatch, presentMatch, absentMatch;
+        let empMatch, hoursMatch, otMatch, presentMatch, absentMatch,weeklyOffMatch;
 
         while (
             (empMatch = employeeRegex.exec(text)) &&
             (hoursMatch = totalHoursRegex.exec(text)) &&
             (otMatch = totalOTRegex.exec(text)) &&
             (presentMatch = presentRegex.exec(text)) &&
-            (absentMatch = absentRegex.exec(text))
+            (absentMatch = absentRegex.exec(text))&&
+             (weeklyOffMatch = weeklyOffRegex.exec(text)) // ← NEW
         ) {
             employees.push({
                 employee: empMatch[1].trim(),
@@ -48,10 +52,33 @@ app.use("/api/dashboard", dashboardRoutes);
                 totalOT: otMatch[1].trim(),
                 present: presentMatch[1].trim(),
                 absent: absentMatch[1].trim(),
+                 weeklyoff: weeklyOffMatch[1].trim(), // ← NEW
             });
         }
+const extractNumberOfDays = (text) => {
+    let numberOfDays = 0;
 
-        return employees;
+    // Find the line containing "Days" and following numbers + day initials
+    const daysLineRegex = /Days\s*((?:\d+\s+[A-Za-z]{1,3}\s*)+)/i;
+    const match = daysLineRegex.exec(text);
+
+    if (match && match[1]) {
+  const dayEntries = match[1].match(/\d{1,2}\s+[A-Za-z]{1,3}/g);
+
+
+        if (dayEntries) numberOfDays = dayEntries.length;
+
+        console.log('Matched Days Line:', match[0]);
+        console.log('Parsed Days:', dayEntries);
+    } else {
+        console.log('No valid Days line found.');
+    }
+
+    return numberOfDays;
+};
+const numberOfDays = extractNumberOfDays(text);
+return { employees, numberOfDays };
+
     };
 
     // Upload & Extract Data Route
@@ -66,22 +93,24 @@ app.use("/api/dashboard", dashboardRoutes);
             const pdfData = await pdfParse(pdfBuffer);
 
             // Extract Data
-            const extractedData = extractDetails(pdfData.text);
-            console.log('Extracted Data:', extractedData);
+  const { employees, numberOfDays } = extractDetails(pdfData.text);
+            console.log('Extracted Data:', extractDetails);
 
             // Store in Database
-            await PdfModel.insertMany(
-                extractedData.map(emp => ({
-                    filename: req.file.originalname,
-                    employee: emp.employee,
-                    totalHours: emp.totalHours,
-                    totalOT: emp.totalOT,
-                    present: emp.present,
-                    absent: emp.absent,
-                }))
-            );
+         await PdfModel.insertMany(
+   employees.map(emp => ({
+        filename: req.file.originalname,
+        employee: emp.employee,
+        totalHours: emp.totalHours,
+        totalOT: emp.totalOT,
+        present: emp.present,
+        absent: emp.absent,
+        weeklyoff: emp.weeklyoff, // ← NEW
+        totaldays: numberOfDays, // ← NEW
+    }))
+);
 
-            res.json({ message: 'PDF uploaded & extracted!', data: extractedData });
+            res.json({ message: 'PDF uploaded & extracted!', data: extractDetails });
 
         } catch (error) {
             console.error('Error:', error);
